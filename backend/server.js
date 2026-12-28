@@ -3,11 +3,14 @@ const cors = require("cors");
 require("dotenv").config();
 
 const db = require("./config/db");
+const foodListingsRoutes = require("./routes/foodListings");
 
 const app = express();
 
+
 app.use(cors());
 app.use(express.json());
+app.use("/api/food-listings", foodListingsRoutes);
 
 app.get("/", (req, res) => {
     res.json({ message: "Welcome to FoodLoop API!" });

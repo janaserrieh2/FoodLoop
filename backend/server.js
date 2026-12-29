@@ -6,18 +6,29 @@ const db = require("./config/db");
 
 const foodListingsRoutes = require("./routes/foodListings");
 const authRoutes = require("./routes/auth");
+const restaurantRoutes = require("./routes/restaurants");
+const reservationRoutes = require("./routes/reservations");
+const deliveryRoutes = require("./routes/deliveries");
+const notificationRoutes = require("./routes/notifications");
+const reviewRoutes = require("./routes/reviews");
+const adminRoutes = require("./routes/admin");
 
 const errorMiddleware = require("./middleware/errorMiddleware");
 
 const app = express();
 
-// Global Middleware
 app.use(cors());
 app.use(express.json());
 
 // API Routes
 app.use("/api/food-listings", foodListingsRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/restaurants", restaurantRoutes);
+app.use("/api/reservations", reservationRoutes);
+app.use("/api/deliveries", deliveryRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/reviews", reviewRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Home Route
 app.get("/", (req, res) => {
@@ -35,6 +46,7 @@ app.get("/api/test-db", async (req, res) => {
             message: "Database connected successfully!",
             result
         });
+
     } catch (error) {
         console.error("Database connection error:", error);
 
@@ -44,7 +56,7 @@ app.get("/api/test-db", async (req, res) => {
     }
 });
 
-// Error Handling Middleware (must be last)
+// Error Middleware
 app.use(errorMiddleware);
 
 // Start Server

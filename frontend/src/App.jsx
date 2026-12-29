@@ -6,6 +6,12 @@ import Footer from "./components/Footer";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
+import FoodListings from "./pages/FoodListings";
+
+import RestaurantDashboard from "./pages/RestaurantDashboard";
+import NGODashboard from "./pages/NGODashboard";
+import VolunteerDashboard from "./pages/VolunteerDashboard";
+import AdminDashboard from "./pages/AdminDashboard";
 
 function App() {
   return (
@@ -16,6 +22,27 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/food-listings" element={<FoodListings />} />
+
+        <Route
+          path="/restaurant-dashboard"
+          element={<RestaurantDashboard />}
+        />
+
+        <Route
+          path="/ngo-dashboard"
+          element={<NGODashboard />}
+        />
+
+        <Route
+          path="/volunteer-dashboard"
+          element={<VolunteerDashboard />}
+        />
+
+        <Route
+          path="/admin-dashboard"
+          element={<AdminDashboard />}
+        />
       </Routes>
 
       <Footer />

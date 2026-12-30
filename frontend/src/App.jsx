@@ -7,6 +7,8 @@ import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import FoodListings from "./pages/FoodListings";
+import AddFood from "./pages/AddFood";
+import EditFood from "./pages/EditFood";
 
 import RestaurantDashboard from "./pages/RestaurantDashboard";
 import NGODashboard from "./pages/NGODashboard";
@@ -22,7 +24,10 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+
         <Route path="/food-listings" element={<FoodListings />} />
+        <Route path="/add-food" element={<AddFood />} />
+        <Route path="/edit-food/:id" element={<EditFood />} />
 
         <Route
           path="/restaurant-dashboard"

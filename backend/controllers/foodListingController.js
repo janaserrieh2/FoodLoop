@@ -7,7 +7,8 @@ const getAllFoodListings = async (req, res) => {
             `SELECT 
                 fl.*,
                 r.restaurant_name,
-                r.address AS restaurant_address
+                r.address AS restaurant_address,
+                r.user_id
              FROM food_listings fl
              JOIN restaurants r ON fl.restaurant_id = r.id
              ORDER BY fl.created_at DESC`
@@ -48,7 +49,6 @@ const createFoodListing = async (req, res) => {
             });
         }
 
-        // Check restaurant ownership
         const [restaurants] = await db.query(
             "SELECT id FROM restaurants WHERE id = ? AND user_id = ?",
             [restaurant_id, req.user.id]
@@ -96,7 +96,6 @@ const updateFoodListing = async (req, res) => {
         const { id } = req.params;
         const { title, description, quantity, expiry_date } = req.body;
 
-        // Check listing ownership
         const [listings] = await db.query(
             `SELECT fl.*
              FROM food_listings fl
@@ -163,7 +162,6 @@ const deleteFoodListing = async (req, res) => {
     try {
         const { id } = req.params;
 
-        // Check listing ownership
         const [listings] = await db.query(
             `SELECT fl.id
              FROM food_listings fl

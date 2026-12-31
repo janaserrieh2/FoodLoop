@@ -1,6 +1,15 @@
 const db = require("../config/db");
 const createNotification = require("../utils/notificationHelper");
 
+const isValidId = (id) =>
+    /^\d+$/.test(String(id)) &&
+    Number.isSafeInteger(Number(id)) &&
+    Number(id) > 0;
+
+const isValidQuantity = (quantity) =>
+    Number.isSafeInteger(Number(quantity)) &&
+    Number(quantity) > 0;
+
 // Get all reservations
 const getAllReservations = async (req, res, next) => {
     try {
@@ -35,12 +44,11 @@ const getAllReservations = async (req, res, next) => {
 
         const [reservations] = await db.query(query, params);
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             count: reservations.length,
             data: reservations
         });
-
     } catch (error) {
         next(error);
     }
@@ -50,6 +58,13 @@ const getAllReservations = async (req, res, next) => {
 const getReservationById = async (req, res, next) => {
     try {
         const { id } = req.params;
+
+        if (!isValidId(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid reservation ID"
+            });
+        }
 
         let query = `
             SELECT reservations.*
@@ -61,7 +76,7 @@ const getReservationById = async (req, res, next) => {
             WHERE reservations.id = ?
         `;
 
-        const params = [id];
+        const params = [Number(id)];
 
         if (req.user.role === "ngo") {
             query += " AND reservations.ngo_user_id = ?";
@@ -80,11 +95,10 @@ const getReservationById = async (req, res, next) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             data: reservations[0]
         });
-
     } catch (error) {
         next(error);
     }
@@ -93,29 +107,26 @@ const getReservationById = async (req, res, next) => {
 // Create reservation (NGO only)
 const createReservation = async (req, res, next) => {
     let connection;
+    let transactionStarted = false;
 
     try {
-        const { food_listing_id, quantity_requested } = req.body;
-
-        if (!food_listing_id || quantity_requested === undefined) {
-            return res.status(400).json({
-                success: false,
-                message: "Food listing ID and requested quantity are required"
-            });
-        }
+        const { food_listing_id, quantity_requested } = req.body || {};
 
         if (
-            !Number.isInteger(Number(quantity_requested)) ||
-            Number(quantity_requested) <= 0
+            !isValidId(food_listing_id) ||
+            quantity_requested === undefined ||
+            !isValidQuantity(quantity_requested)
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Requested quantity must be a positive whole number"
+                message: "A valid food listing ID and positive whole requested quantity are required"
             });
         }
 
         connection = await db.getConnection();
+
         await connection.beginTransaction();
+        transactionStarted = true;
 
         const [listings] = await connection.query(
             `SELECT
@@ -129,11 +140,12 @@ const createReservation = async (req, res, next) => {
                 ON food_listings.restaurant_id = restaurants.id
              WHERE food_listings.id = ?
              FOR UPDATE`,
-            [food_listing_id]
+            [Number(food_listing_id)]
         );
 
         if (listings.length === 0) {
             await connection.rollback();
+            transactionStarted = false;
 
             return res.status(404).json({
                 success: false,
@@ -145,18 +157,20 @@ const createReservation = async (req, res, next) => {
 
         if (
             listing.status !== "available" ||
-            new Date(listing.expiry_date) <= new Date()
+            new Date(listing.expiry_date).getTime() <= Date.now()
         ) {
             await connection.rollback();
+            transactionStarted = false;
 
             return res.status(400).json({
                 success: false,
-                message: "This food listing is not available"
+                message: "This food listing is not available or has expired"
             });
         }
 
-        if (Number(quantity_requested) > listing.quantity) {
+        if (Number(quantity_requested) > Number(listing.quantity)) {
             await connection.rollback();
+            transactionStarted = false;
 
             return res.status(400).json({
                 success: false,
@@ -169,7 +183,7 @@ const createReservation = async (req, res, next) => {
              (food_listing_id, ngo_user_id, quantity_requested)
              VALUES (?, ?, ?)`,
             [
-                food_listing_id,
+                Number(food_listing_id),
                 req.user.id,
                 Number(quantity_requested)
             ]
@@ -182,20 +196,23 @@ const createReservation = async (req, res, next) => {
         );
 
         await connection.commit();
+        transactionStarted = false;
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             message: "Reservation created successfully",
             reservationId: result.insertId
         });
-
     } catch (error) {
-        if (connection) {
-            await connection.rollback();
+        if (connection && transactionStarted) {
+            try {
+                await connection.rollback();
+            } catch (rollbackError) {
+                console.error("Reservation rollback error:", rollbackError);
+            }
         }
 
         next(error);
-
     } finally {
         if (connection) {
             connection.release();
@@ -206,10 +223,18 @@ const createReservation = async (req, res, next) => {
 // Update reservation status (Restaurant only)
 const updateReservationStatus = async (req, res, next) => {
     let connection;
+    let transactionStarted = false;
 
     try {
         const { id } = req.params;
-        const { status } = req.body;
+        const { status } = req.body || {};
+
+        if (!isValidId(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid reservation ID"
+            });
+        }
 
         const allowedStatuses = ["approved", "rejected"];
 
@@ -221,7 +246,9 @@ const updateReservationStatus = async (req, res, next) => {
         }
 
         connection = await db.getConnection();
+
         await connection.beginTransaction();
+        transactionStarted = true;
 
         const [reservations] = await connection.query(
             `SELECT
@@ -239,11 +266,12 @@ const updateReservationStatus = async (req, res, next) => {
              WHERE reservations.id = ?
                AND restaurants.user_id = ?
              FOR UPDATE`,
-            [id, req.user.id]
+            [Number(id), req.user.id]
         );
 
         if (reservations.length === 0) {
             await connection.rollback();
+            transactionStarted = false;
 
             return res.status(404).json({
                 success: false,
@@ -255,6 +283,7 @@ const updateReservationStatus = async (req, res, next) => {
 
         if (reservation.status !== "pending") {
             await connection.rollback();
+            transactionStarted = false;
 
             return res.status(400).json({
                 success: false,
@@ -264,7 +293,7 @@ const updateReservationStatus = async (req, res, next) => {
 
         if (status === "approved") {
             const [listings] = await connection.query(
-                `SELECT quantity, status
+                `SELECT quantity, status, expiry_date
                  FROM food_listings
                  WHERE id = ?
                  FOR UPDATE`,
@@ -274,18 +303,22 @@ const updateReservationStatus = async (req, res, next) => {
             if (
                 listings.length === 0 ||
                 listings[0].status !== "available" ||
-                listings[0].quantity < reservation.quantity_requested
+                new Date(listings[0].expiry_date).getTime() <= Date.now() ||
+                Number(listings[0].quantity) <
+                Number(reservation.quantity_requested)
             ) {
                 await connection.rollback();
+                transactionStarted = false;
 
                 return res.status(400).json({
                     success: false,
-                    message: "Not enough food quantity available"
+                    message: "Food is expired or not available in the requested quantity"
                 });
             }
 
             const newQuantity =
-                listings[0].quantity - reservation.quantity_requested;
+                Number(listings[0].quantity) -
+                Number(reservation.quantity_requested);
 
             const newListingStatus =
                 newQuantity === 0 ? "reserved" : "available";
@@ -305,24 +338,21 @@ const updateReservationStatus = async (req, res, next) => {
                 `UPDATE reservations
                  SET status = 'approved'
                  WHERE id = ?`,
-                [id]
+                [Number(id)]
             );
 
             await connection.query(
-                `INSERT INTO deliveries
-                 (reservation_id, status)
+                `INSERT INTO deliveries (reservation_id, status)
                  VALUES (?, 'pending')
-                 ON DUPLICATE KEY UPDATE
-                 reservation_id = reservation_id`,
-                [id]
+                 ON DUPLICATE KEY UPDATE id = id`,
+                [Number(id)]
             );
-
         } else {
             await connection.query(
                 `UPDATE reservations
                  SET status = 'rejected'
                  WHERE id = ?`,
-                [id]
+                [Number(id)]
             );
         }
 
@@ -333,20 +363,23 @@ const updateReservationStatus = async (req, res, next) => {
         );
 
         await connection.commit();
+        transactionStarted = false;
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: `Reservation ${status} successfully`,
             deliveryCreated: status === "approved"
         });
-
     } catch (error) {
-        if (connection) {
-            await connection.rollback();
+        if (connection && transactionStarted) {
+            try {
+                await connection.rollback();
+            } catch (rollbackError) {
+                console.error("Reservation rollback error:", rollbackError);
+            }
         }
 
         next(error);
-
     } finally {
         if (connection) {
             connection.release();
